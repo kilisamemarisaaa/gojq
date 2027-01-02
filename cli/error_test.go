@@ -174,3 +174,37 @@ func TestGetLineByOffset(t *testing.T) {
 		})
 	}
 }
+
+func TestYAMLParseErrorWithCarriageReturns(t *testing.T) {
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{
+			name:  "mixed line endings",
+			input: "foo: 10\rbar: ]\nbaz:\n",
+			want:  "invalid yaml: test.yaml:2\n    2 | bar: ]\n             ^  did not find expected node content",
+		},
+		{
+			name:  "carriage returns with multibyte text",
+			input: "日本語: 10\rbar: ]\r",
+			want:  "invalid yaml: test.yaml:2\n    2 | bar: ]\n             ^  did not find expected node content",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			iter := newYAMLInputIter(strings.NewReader(tc.input), "test.yaml")
+			defer iter.Close()
+			for {
+				v, ok := iter.Next()
+				if !ok {
+					t.Fatal("expected YAML parse error")
+				}
+				if err, ok := v.(error); ok {
+					if got := err.Error(); got != tc.want {
+						t.Fatalf("error: got %q, want %q", got, tc.want)
+					}
+					return
+				}
+			}
+		})
+	}
+}
